@@ -42,6 +42,24 @@ Fix (see `templates/patch_snippets.md` §7c): add `ControlElement.isPressed()` (
 - holding the overlay mouse-left button still disables the touchpad click while held, so the second finger only moves the cursor (drag);
 - overlay mouse-left buttons themselves are unaffected.
 
+### 1.2 Finger down = hold left button (`touch_left_button_hold`, default ON in our setup)
+
+User request: "手指按住屏幕就是左键按住的效果". Winlator's stock touchpad only clicks on a short tap (`isTap()` = < 200 ms and < 10 px); holding or dragging does not press the button at all. Added to `TouchpadView` (see `templates/patch_snippets.md` §7d):
+
+| Single finger on empty screen (absolute mode `move_cursor_to_touchpoint=true`) | Behaviour with `leftButtonHold=true` |
+|---|---|
+| finger down | cursor jumps to finger + **left button pressed immediately** (`injectPointerMove`, `pressPointerButtonLeft`) |
+| finger held still | left button stays pressed (no 200 ms tap limit) |
+| finger moves | cursor follows finger while button stays pressed → **hold-drag** |
+| finger up | left button released (same 30 ms delayed release) |
+| quick tap | down/up ≈ click (down = press, up = release) |
+
+- Second finger down cancels replay of the two-finger gestures: `releasePointerButtonLeft(fingerPointerButtonLeft)` fires first, then the existing two-finger tap → right click / two-finger vertical drag → scroll logic runs unchanged.
+- When an overlay mouse-left button is held (e.g. `X`), `pointerButtonLeftEnabled` is false at finger-down, so no extra press happens — the second finger only moves the cursor (drag with the overlay button).
+- `handleFingerUp` case 1 skips the old "press on tap" branch while `leftButtonHold && moveCursorToTouchpoint`, because press already happened on down.
+- Pref `touch_left_button_hold` is defaulted to `true` once by `ShanwenSetup.ensureMobileControls()` (`if (!p.contains(...))`) and can be toggled in the mapping page: top CheckBox "按住屏幕 = 按住鼠标左键（按住拖动即拖拽；关闭则恢复为仅轻点单击）". `XServerDisplayActivity` applies it in `setupUI()` and re-applies it in `onActivityResult(SHANWEN_KEYS_REQUEST_CODE)` so toggling takes effect when returning to the game.
+- Verification logs (debug build): `TouchpadView: left button DOWN (hold=true)` / `left button UP`. Measured: `input swipe x y x y 1500` → UP ≈1.52 s after DOWN; `input swipe 1200 760 1600 640 900` → held 0.94 s; `input tap` → DOWN→UP ≈31 ms and still advances the game menu.
+
 ## 2. InputControls profile (`files/profiles/controls-<id>.icp`)
 
 `InputControlsManager.getProfilesDir(context) = files/profiles`; `ControlsProfile.getProfileFile(context,id) = controls-<id>.icp`. JSON schema:

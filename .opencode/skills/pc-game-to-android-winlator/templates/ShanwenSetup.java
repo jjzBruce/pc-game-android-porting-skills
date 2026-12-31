@@ -1,4 +1,4 @@
-// TEMPLATE — reference implementation from the Shanwen port (see references/03-auto-provisioning.md).
+// TEMPLATE ? reference implementation from the Shanwen port (see references/03-auto-provisioning.md).
 // Reuse: copy to app/src/main/java/com/winlator/, rename the class/identifiers if you like,
 // and adapt the constants below (SHORTCUT_NAME, GAME_DIR, EXE_NAME, GAME_UNCOMPRESSED_BYTES,
 // TOUCH_PROFILE_ID, TOUCH_PROFILE_VERSION, buildTouchProfile() bindings & coordinates).
@@ -341,6 +341,8 @@ public abstract class ShanwenSetup {
         SharedPreferences.Editor editor = p.edit();
         editor.putBoolean("move_cursor_to_touchpoint", true);
         editor.putFloat("overlay_opacity", p.getFloat("overlay_opacity", DEFAULT_OVERLAY_OPACITY));
+        // finger down = hold left mouse button (drag while held); only defaulted once, the mapping page can toggle it
+        if (!p.contains("touch_left_button_hold")) editor.putBoolean("touch_left_button_hold", true);
         editor.apply();
 
         try {

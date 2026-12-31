@@ -11,7 +11,7 @@ A single self-contained, self-signed APK (personal sideload, no store):
 
 - Winlator 11.3 app code + native libs + `rootfs.tzst` (Wine environment) + **the game itself** compressed into `assets/game.zip` and stored **uncompressed** in the APK.
 - On first launch: a progress dialog extracts Wine rootfs, creates a tuned container, extracts the game into `drive_c/<GAME>`, writes a `.desktop` shortcut and a touch-control profile, then jumps straight into `XServerDisplayActivity`. Later launches go straight to the game.
-- Touch = mouse (tap = move cursor + left click), plus a semi-transparent gamepad-style overlay (D-Pad left, ABXY right, Start/Option centre) and an in-app Chinese key-mapping page.
+- Touch = mouse: tap = move cursor + left click; **finger down = left button held** (`touch_left_button_hold`, so holding drags / press-and-hold works, release = up); two-finger tap = right click; two-finger slide = wheel. Plus a semi-transparent gamepad-style overlay (D-Pad/Stick left, ABXY right, Start/Option centre) and an in-app Chinese key-mapping page.
 
 ## Hard rules (learned the painful way)
 
@@ -69,6 +69,7 @@ Run the phases in order; each has a gate before moving on.
 | `adb devices` shows `(no serial number) offline`, 1.6 GB `adb install` hangs mid-stream | flaky USB hub/cable | replug directly to rear port, keep unlocked, allow debugging; fallback wireless `adb pair`+`connect` |
 | Touch tap clicks somewhere else | `move_cursor_to_touchpoint` default false (tap = click at old cursor) | set pref `move_cursor_to_touchpoint=true` (our setup does) |
 | Touch tap only hovers; clicking only works via the overlay mouse-left button | upstream `InputControlsView` bug: `getLastBindingIndex()==0` is always true for a single-binding `MOUSE_LEFT_BUTTON` element, so it disables touchpad left click on every finger-down | add `ControlElement.isPressed()` and require `&& element.isPressed()` (patch_snippets §7c) |
+| Holding the finger does nothing / cannot drag with touch | stock touchpad only presses left button on a short tap (<200 ms, <10 px) | add `leftButtonHold` in `TouchpadView`: press on finger-down, release on finger-up, cancel on 2nd finger (patch_snippets §7d) |
 | Overlay layout changes not applied | profile version gate (`shanwen_touch_profile_version`) | bump `TOUCH_PROFILE_VERSION`; shortcut `controlsProfile=100` |
 | Mapping page edits not visible after return | InputControlsManager caches profiles | `loadProfiles(true)` + `showInputControls(profile)` in `onActivityResult` |
 | `adb exec-out screencap > x.png` yields corrupt image (PowerShell) | PowerShell text redirection | `adb shell screencap -p /sdcard/x.png` + `adb pull` |

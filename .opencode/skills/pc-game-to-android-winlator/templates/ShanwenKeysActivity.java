@@ -189,8 +189,23 @@ public class ShanwenKeysActivity extends AppCompatActivity {
             14, 0xFFB0BEC5);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hintLp.topMargin = dp(6);
-        hintLp.bottomMargin = dp(12);
+        hintLp.bottomMargin = dp(8);
         root.addView(hint, hintLp);
+
+        // Touch behaviour: finger down = hold left mouse button (press on down, drag while held, release on up)
+        final android.widget.CheckBox cbHold = new android.widget.CheckBox(this);
+        cbHold.setText("按住屏幕 = 按住鼠标左键（按住拖动即拖拽；关闭则恢复为仅轻点单击）");
+        cbHold.setTextColor(0xFFE0E0E0);
+        cbHold.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        cbHold.setChecked(androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getBoolean("touch_left_button_hold", true));
+        cbHold.setOnCheckedChangeListener((btn, checked) -> {
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putBoolean("touch_left_button_hold", checked).apply();
+            AppUtils.showToast(this, checked ? "已开启：按住屏幕 = 按住左键（拖动即拖拽）" : "已关闭：仅轻点触发左键单击");
+        });
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cbLp.bottomMargin = dp(8);
+        root.addView(cbHold, cbLp);
 
         listContainer = new LinearLayout(this);
         listContainer.setOrientation(LinearLayout.VERTICAL);

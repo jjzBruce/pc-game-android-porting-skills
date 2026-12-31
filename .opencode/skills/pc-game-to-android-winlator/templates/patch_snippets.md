@@ -246,6 +246,70 @@ Cause: `InputControlsView.onTouchEvent` ACTION_DOWN disables the touchpad's own 
 
 After the fix: single tap on any empty area = cursor moves to the point + left click (with `move_cursor_to_touchpoint=true`); holding the overlay mouse-left button still suppresses the tap click so it can be used for drag.
 
+## 7d. 按住屏幕 = 按住鼠标左键（`TouchpadView.java`，开关 `touch_left_button_hold`）
+
+Goal: finger down on an empty screen area = left button pressed immediately (hold, drag while held, release on up); a quick tap is still a click. Default off in stock Winlator; our setup defaults the pref to `true` once, and the mapping page has a CheckBox to toggle it.
+
+`app/src/main/java/com/winlator/widget/TouchpadView.java`:
+
+```java
+    private boolean leftButtonHold = false;          // field next to moveCursorToTouchpoint
+
+    public boolean isLeftButtonHold() { return leftButtonHold; }
+    public void setLeftButtonHold(boolean leftButtonHold) { this.leftButtonHold = leftButtonHold; }
+```
+
+In `onTouchEvent`, ACTION_DOWN / ACTION_POINTER_DOWN after the `simTouchScreen` block:
+
+```java
+                else if (leftButtonHold && moveCursorToTouchpoint) {
+                    if (numFingers == 1) {
+                        if (isEnabled() && pointerButtonLeftEnabled && !xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT)) {
+                            xServer.injectPointerMove(fingers[pointerId].x, fingers[pointerId].y);
+                            pressPointerButtonLeft(fingers[pointerId]);
+                        }
+                    }
+                    else if (numFingers == 2 && fingerPointerButtonLeft != null) {
+                        // second finger down: release the hold from the first finger so two-finger gestures don't leave it stuck
+                        releasePointerButtonLeft(fingerPointerButtonLeft);
+                    }
+                }
+```
+
+In `handleFingerUp`, case 1 (do not press on release again — the press happened on DOWN):
+
+```java
+            case 1:
+                if (leftButtonHold && moveCursorToTouchpoint) {
+                    // left button was already pressed on ACTION_DOWN; releasePointerButtonLeft below sends the release
+                }
+                else if (finger1.isTap()) {
+                    if (moveCursorToTouchpoint) xServer.injectPointerMove(finger1.x, finger1.y);
+                    pressPointerButtonLeft(finger1);
+                }
+                break;
+```
+
+Single-finger ACTION_MOVE already does `injectPointerMove(finger.x, finger.y)` absolute when `moveCursorToTouchpoint` is on, so the button stays held while the cursor follows the finger (= drag). Two-finger tap = right click and two-finger vertical drag = scroll are unchanged (the second finger down releases the left hold first).
+
+`XServerDisplayActivity.setupUI()` (next to `setMoveCursorToTouchpoint`):
+
+```java
+        touchpadView.setLeftButtonHold(preferences.getBoolean("touch_left_button_hold", false));
+```
+
+and in `onActivityResult` for `SHANWEN_KEYS_REQUEST_CODE` refresh both live:
+
+```java
+            touchpadView.setMoveCursorToTouchpoint(preferences.getBoolean("move_cursor_to_touchpoint", true));
+            touchpadView.setLeftButtonHold(preferences.getBoolean("touch_left_button_hold", false));
+```
+
+`ShanwenSetup.ensureMobileControls()`: `if (!p.contains("touch_left_button_hold")) editor.putBoolean("touch_left_button_hold", true);` (only defaulted once; the CheckBox in `ShanwenKeysActivity` — "按住屏幕 = 按住鼠标左键（按住拖动即拖拽；关闭则恢复为仅轻点单击）" — writes the same pref).
+
+Optional debug logs used to verify timing: `Log.d("TouchpadView", "left button DOWN (hold=" + leftButtonHold + ")")` in `pressPointerButtonLeft` and `"left button UP"` inside the delayed release runnable, guarded by `if (leftButtonHold)`.
+Expected `adb logcat` when testing: `adb shell input swipe 1280 700 1280 700 1500` → DOWN at start, UP ~1.5 s later; `input swipe 1200 760 1600 640 900` → DOWN … ~0.9 s … UP; `input tap` → DOWN/UP ~30 ms apart.
+
 ## 8. New classes to copy in
 
 - `app/src/main/java/com/winlator/ShanwenSetup.java` ← `templates/ShanwenSetup.java`

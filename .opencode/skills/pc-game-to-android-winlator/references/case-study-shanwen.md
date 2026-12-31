@@ -44,6 +44,8 @@ Real port done end-to-end on 2026-12-31 in one working session. Target: **Sony X
 
 13. **Tap-to-click fix** (user: "点击直接给鼠标左键的效果，当前点击后还需要按下 X"): upstream `InputControlsView` disabled the touchpad's left click on every ACTION_DOWN whenever the profile contained a `MOUSE_LEFT_BUTTON` element with only index 0 bound (`getLastBindingIndex() == 0`). Fixed with `ControlElement.isPressed()` and `&& element.isPressed()` in the condition. Verified on device without touching X: one plain `input tap` advanced the warning page to the main menu, another plain tap on 新游戏 loaded the first interactive scene; user's edited layout (STICK + X/Y/A/B + Start/Option at bottom + added `B`=KEY_B at top-right) preserved. Repo gained a root `README.md` describing the skill interface.
 
+14. **Hold = left button held** (user: "手指按住屏幕就是左键按住的效果"): stock touchpad ignores holds/drags; added `TouchpadView.leftButtonHold` (press on finger-down at touch point, absolute move while held, release on up, release early when a 2nd finger lands so two-finger gestures stay clean), pref `touch_left_button_hold` defaulted true once in `ensureMobileControls`, refreshed in `onActivityResult`, plus a CheckBox on the mapping page ("按住屏幕 = 按住鼠标左键"). Verified via logcat `TouchpadView: left button DOWN/UP`: `input swipe x y x y 1500` held 1.52 s, 900 ms drag held 0.94 s, `input tap` 31 ms and still clicks (menu → new game worked). Debug logs added guarded by `leftButtonHold`.
+
 ## Facts worth remembering
 
 - Container JSON ended up with `"cpuList":"7,5,3,6,4"`, `screenSize 1280x720`, `turnip,gladio`, `dxvk`, `STABILITY`; `extraData` after first launch: `appVersion 34`, `rfsVersion 24`, `dxwrapper "dxvk-2.4.1-vkd3d-2.14.1-wined3d"`, `desktopTheme "LIGHT,IMAGE,#0277bd,1280x720"`.
