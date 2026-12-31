@@ -1,6 +1,6 @@
 # pc-game-android-porting-skills
 
-**Port Windows PC games to Android as single self-contained APKs** — an [OpenCode](https://opencode.ai) skill for two proven routes:
+**Port Windows PC games to Android as single self-contained APKs** — an AI-agent skill (`SKILL.md` format) for two proven routes. Works with [OpenCode](https://opencode.ai), Claude Code, or any AI agent that can read files and run commands (see [Platform compatibility](#platform-compatibility)):
 
 1. **Winlator container route** — Unity IL2CPP / DirectX x64 games packaged on a customized [Winlator](https://github.com/brunodev85/winlator-app) 11.x container (Wine + Box64 + Turnip + DXVK), with first-launch auto-provisioning, touch-as-mouse controls (tap / hold-drag / right-click), a gamepad-style overlay, an in-app key-mapping page and adb-based debugging.
 2. **Native WebView route** — NW.js / RPG Maker MV/MZ HTML5 games (`www/`, `rpg_core.js`, `*.rpgmvp`) wrapped in a tiny Android WebView APK: native Chromium speed, instant start, no Wine/Box64, virtual gamepad + key mapping.
@@ -11,12 +11,27 @@ Built for personal sideloading on your own Snapdragon/Adreno phone (verified on 
 
 ## Keywords
 
-`OpenCode skill` · `Android game porting` · `PC game to Android` · `Winlator` · `Wine` · `Box64` · `Turnip` · `DXVK` · `Unity IL2CPP` · `single APK` · `self-contained APK` · `APK wrapper` · `RPG Maker MV` · `RPG Maker MZ` · `NW.js` · `WebView` · `HTML5 game Android` · `gamepad overlay` · `touch controls` · `key mapping` · `adb` · `Sony Xperia` · `Snapdragon` · `Adreno` · `sideload`
+`AI agent skill` · `Agent Skills` · `SKILL.md` · `Android game porting` · `PC game to Android` · `Winlator` · `Wine` · `Box64` · `Turnip` · `DXVK` · `Unity IL2CPP` · `single APK` · `self-contained APK` · `APK wrapper` · `RPG Maker MV` · `RPG Maker MZ` · `NW.js` · `WebView` · `HTML5 game Android` · `gamepad overlay` · `touch controls` · `key mapping` · `adb` · `Sony Xperia` · `Snapdragon` · `Adreno` · `sideload`
 
 ## Quick start
 
-- Put this repository in your OpenCode project (or clone it anywhere). OpenCode automatically discovers `.opencode/skills/pc-game-to-android-winlator/SKILL.md`; alternatively add the directory to the `skills` array in `opencode.json`.
+- Clone this repository next to your project (or inside it). The skill lives at `.opencode/skills/pc-game-to-android-winlator/SKILL.md`.
+- **OpenCode** discovers it automatically (project `.opencode/skills/` and `.claude/skills/` are both scanned); you can also add the directory to the `skills` array in `opencode.json`.
+- **Claude Code** — copy/move `.opencode/skills/pc-game-to-android-winlator/` to `.claude/skills/pc-game-to-android-winlator/`.
+- **Other AI agents / IDEs** (Codex, Cursor, Gemini CLI, Copilot, self-hosted agents, …) — point the agent at `SKILL.md`: root `AGENTS.md` already does this for tools that read `AGENTS.md`; otherwise reference it in `.cursorrules` / `GEMINI.md` / your system prompt, or just paste `SKILL.md` and let it read `references/` as needed.
 - Trigger it by describing the task, e.g. *"port this PC game to a single Android APK"* / *"把这个 PC 游戏移植成单 APK 安卓版"*. The agent picks the route from `SKILL.md` and loads details from `references/` on demand.
+
+## Platform compatibility
+
+| Platform | How to load the skill |
+|---|---|
+| OpenCode | automatic from `.opencode/skills/` (or `.claude/skills/`); optional `"skills": ["./.opencode/skills"]` in `opencode.json` |
+| Claude Code | project `.claude/skills/<skill-id>/SKILL.md` (copy or symlink the folder) |
+| Codex / AGENTS.md-aware agents | read root `AGENTS.md`, which points to `SKILL.md` |
+| Cursor / Windsurf / Copilot / Gemini CLI etc. | reference `SKILL.md` from the tool's rules file (`.cursorrules`, `.windsurfrules`, `GEMINI.md`, …) or attach it as context |
+| Any chat AI without file access | paste `SKILL.md`; copy the referenced template/script files manually when needed |
+
+The content is tool-agnostic: Markdown instructions + code templates + Python/Gradle helpers; only the discovery path differs per platform.
 
 ## Skill interface
 
@@ -58,6 +73,7 @@ Built for personal sideloading on your own Snapdragon/Adreno phone (verified on 
 │   └── case-study-shanwen.md         # real end-to-end ports with numbers (山闻, 烟火, 三伏)
 ├── templates/  (java, python, gradle, markdown snippets)
 └── scripts/    (curl_dl.py, check_apk.py)
+AGENTS.md                     # pointer for AGENTS.md-aware agents
 LICENSE
 ```
 
