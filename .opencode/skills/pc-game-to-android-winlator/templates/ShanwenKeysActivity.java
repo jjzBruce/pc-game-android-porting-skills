@@ -1,4 +1,4 @@
-// TEMPLATE — reference implementation of the in-app key-mapping page (see references/05-touch-controls-mapping.md).
+// TEMPLATE ? reference implementation of the in-app key-mapping page (see references/05-touch-controls-mapping.md).
 // Reuse: copy to app/src/main/java/com/winlator/, register in AndroidManifest (exported=false,
 // AppThemeDark, sensorLandscape) and pass ShanwenSetup.TOUCH_PROFILE_ID / buildTouchProfile().
 // Add a floating button in XServerDisplayActivity.setupUI() that starts this activity for result
@@ -166,13 +166,17 @@ public class ShanwenKeysActivity extends AppCompatActivity {
     }
 
     private View buildRootView() {
+        int pad = dp(20);
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(0xFF1B1E21);
+
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xFF1B1E21);
         scroll.setFillViewport(true);
+        screen.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(20);
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -233,11 +237,13 @@ public class ShanwenKeysActivity extends AppCompatActivity {
             finish();
         });
         bottomRow.addView(doneButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams bottomLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bottomLp.topMargin = dp(6);
-        root.addView(bottomRow, bottomLp);
 
-        return scroll;
+        // Fixed footer: 恢复默认 / 完成 stay visible no matter how many keys were added
+        bottomRow.setBackgroundColor(0xFF1B1E21);
+        bottomRow.setPadding(pad, dp(6), pad, dp(10));
+        screen.addView(bottomRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        return screen;
     }
 
     private void rebuildList() {
@@ -251,8 +257,9 @@ public class ShanwenKeysActivity extends AppCompatActivity {
             if (el == null) continue;
             String type = el.optString("type", "BUTTON");
 
-            if (type.equals("D_PAD")) {
-                final String[] dirNames = {"方向键 · 上", "方向键 · 右", "方向键 · 下", "方向键 · 左"};
+            if (type.equals("D_PAD") || type.equals("STICK")) {
+                final String prefix = type.equals("STICK") ? "摇杆 · " : "方向键 · ";
+                final String[] dirNames = {prefix + "上", prefix + "右", prefix + "下", prefix + "左"};
                 for (int slot = 0; slot < 4; slot++) {
                     final int bSlot = slot;
                     String binding = getBinding(el, slot);

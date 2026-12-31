@@ -187,6 +187,41 @@ Helper + constant in the class:
         }
 ```
 
+## 7b. `app/src/main/java/com/winlator/ControlsEditorActivity.java` (visible exit from the fullscreen layout editor)
+
+Imports: add `import android.graphics.drawable.GradientDrawable;` (TextView/Gravity helpers below are fully qualified or already imported).
+
+In `onCreate`, right after `container.addView(inputControlsView, 0);`:
+
+```java
+        // Visible "Done" button — the editor is fullscreen immersive, so the system back gesture is hidden.
+        {
+            float density = getResources().getDisplayMetrics().density;
+            TextView exitButton = new TextView(this);
+            exitButton.setText("✓ 完成");
+            exitButton.setTextColor(0xFFFFFFFF);
+            exitButton.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            exitButton.setGravity(android.view.Gravity.CENTER);
+            exitButton.setPadding((int)(16 * density), 0, (int)(16 * density), 0);
+            GradientDrawable exitBg = new GradientDrawable();
+            exitBg.setShape(GradientDrawable.RECTANGLE);
+            exitBg.setCornerRadius(20 * density);
+            exitBg.setColor(0xD01B5E20);
+            exitBg.setStroke(Math.max(1, (int)density), 0xCCFFFFFF);
+            exitButton.setBackground(exitBg);
+            exitButton.setAlpha(0.9f);
+            exitButton.setClickable(true);
+            exitButton.setFocusable(false);
+            exitButton.setOnClickListener((v) -> finish());
+            FrameLayout.LayoutParams exitLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (int)(40 * density));
+            exitLp.leftMargin = (int)(10 * density);
+            exitLp.topMargin = (int)(10 * density);
+            container.addView(exitButton, exitLp);      // on top of inputControlsView; editor saves on every change
+        }
+```
+
+If a device is already stuck in the old editor: `adb shell input keyevent 4` (KEYCODE_BACK).
+
 ## 8. New classes to copy in
 
 - `app/src/main/java/com/winlator/ShanwenSetup.java` ← `templates/ShanwenSetup.java`

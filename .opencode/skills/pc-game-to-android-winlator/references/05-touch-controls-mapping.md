@@ -49,7 +49,8 @@ Implementation facts (`TouchpadView.java`):
 
 - `x`,`y` are **normalised centre coordinates** (× `InputControlsView.getMaxWidth()/getMaxHeight()`); both are rounded to a snapping grid.
 - **Sizes** (pixels): `snappingSize = width / 100` (e.g. 25.6 px at 2560). `BUTTON` circle: `half = snappingSize * 3 * scale` (so scale 1.1 ⇒ radius 84.5 px, diameter 169 px ≈ 6.6 % of width); `ROUND_RECT`/`RECT`: half 4×2 × snapping; `D_PAD`: `half = snappingSize * 7 * scale` (≈ 179 px at 2560 — large; keep scale 1.0).
-- `bindings` array: BUTTON uses index 0 (`NONE` padded to 4 entries); D_PAD order is **UP, RIGHT, DOWN, LEFT** (defaults KEY_W, KEY_D, KEY_S, KEY_A); `toggleSwitch=true` makes a key sticky (press once = held until pressed again) — use it for Ctrl/Shift-like toggles; `text` is the label drawn in the circle (if empty, the binding name is shown); `iconId` 0 = none.
+- `bindings` array: BUTTON uses index 0 (`NONE` padded to 4 entries); **D_PAD and STICK (virtual joystick) order is UP, RIGHT, DOWN, LEFT** (Winlator defaults KEY_W, KEY_D, KEY_S, KEY_A; our D-Pad defaults to arrows); `toggleSwitch=true` makes a key sticky (press once = held until pressed again) — use it for Ctrl/Shift-like toggles; `text` is the label drawn in the circle (if empty, the binding name is shown); `iconId` 0 = none.
+- Users can add other element types in the layout editor (e.g. a `STICK` replacing the D-Pad for WASD movement). `ShanwenKeysActivity` treats both `D_PAD` and `STICK` as 4-direction rows (`方向键 · …` / `摇杆 · 上/右/下/左`) so every binding stays remappable.
 - Binding names are `Binding` enum names: `MOUSE_LEFT_BUTTON`, `MOUSE_RIGHT_BUTTON`, `MOUSE_MIDDLE_BUTTON`, `MOUSE_SCROLL_UP/DOWN`, `KEY_SPACE`, `KEY_ENTER`, `KEY_ESC`, `KEY_TAB`, `KEY_BKSP`, `KEY_SHIFT_L/R`, `KEY_CTRL_L/R`, `KEY_ALT_L/R`, `KEY_UP/DOWN/LEFT/RIGHT`, `KEY_F1..F12`, `KEY_A..Z`, `KEY_0..9`, `KEY_INSERT/DEL/HOME/END/PG_UP/PG_DOWN`, punctuation `KEY_MINUS/COMMA/PERIOD/SEMICOLON/APOSTROPHE/SLASH/BACKSLASH/BRACKET_LEFT/RIGHT`, `GAMEPAD_*` (avoid). `ControlsProfile` loading uses `Binding.fromString(name)`; invalid names silently become NONE (actually the JSON loader catches JSONException — keep names exact).
 - `InputControlsView.onTouchEvent`: touches on an element are consumed by it; everything else is forwarded to `touchpadView.onTouchEvent`, so empty areas keep working as touch-as-mouse. When a `MOUSE_LEFT_BUTTON` element is pressed the view disables touchpad's own left-click until release.
 - Auto-load: shortcut extra `controlsProfile=<id>` → in `XServerDisplayActivity.setupUI()`:
@@ -136,11 +137,44 @@ Gotchas:
 - Do not label added buttons with long text (>3 CJK chars) — circle text auto-shrinks but becomes unreadable; `shortLabel` handles it.
 - In `ControlsEditorActivity` the toolbox overlays top-centre elements (Start/Option); drag the toolbox aside to edit them.
 
-## 6. Testing overlay & mapping without playing
+## 6. Never trap the user: visible exits
+
+Two UX traps found in practice:
+
+1. **`ControlsEditorActivity` (Winlator's grid editor) has no exit button** and runs fullscreen immersive (`AppUtils.hideSystemUI`), so the system back gesture is hidden — users get stuck after rearranging the layout. Add a visible pill button to the editor's `FLContainer` right after `container.addView(inputControlsView, 0);`:
+   ```java
+   float density = getResources().getDisplayMetrics().density;
+   TextView exitButton = new TextView(this);
+   exitButton.setText("✓ 完成");
+   exitButton.setTextColor(0xFFFFFFFF);
+   exitButton.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+   exitButton.setGravity(android.view.Gravity.CENTER);
+   exitButton.setPadding((int)(16 * density), 0, (int)(16 * density), 0);
+   GradientDrawable exitBg = new GradientDrawable();
+   exitBg.setShape(GradientDrawable.RECTANGLE);
+   exitBg.setCornerRadius(20 * density);
+   exitBg.setColor(0xD01B5E20);
+   exitBg.setStroke(Math.max(1, (int)density), 0xCCFFFFFF);
+   exitButton.setBackground(exitBg);
+   exitButton.setAlpha(0.9f);
+   exitButton.setClickable(true);
+   exitButton.setFocusable(false);
+   exitButton.setOnClickListener((v) -> finish());
+   FrameLayout.LayoutParams exitLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (int)(40 * density));
+   exitLp.leftMargin = (int)(10 * density);
+   exitLp.topMargin = (int)(10 * density);
+   container.addView(exitButton, exitLp);      // added after inputControlsView → on top, receives clicks
+   ```
+   (Editor already saves on every change, so `finish()` loses nothing; it returns to the mapping page and reloads the JSON.)
+   If a user is already stuck in the editor: `adb shell input keyevent 4` (KEYCODE_BACK) exits; on-device an inward swipe from the screen edge reveals the transient navigation bar, then back.
+2. **The mapping page's action buttons must not scroll away.** With several custom keys the list gets long and the bottom "恢复默认 / 完成" used to be at the end of the ScrollView. Structure the page as: outer vertical `LinearLayout` → `ScrollView` (weight 1) holding title/hint/list/`＋添加按键`/`调整布局`, plus a **fixed footer** row `[恢复默认][完成]` added to the outer layout with `MATCH_PARENT / WRAP_CONTENT` (background `0xFF1B1E21`, padding 20 dp sides). "完成" is always on screen.
+
+## 7. Testing overlay & mapping without playing
 
 - Verify overlay presence: `screencap` and look at the PNG (expected circle positions; 45 % alpha).
 - Verify a keyboard key: tap the button with `input tap cx cy`; for X=MOUSE_LEFT_BUTTON, click advances the warning/main menu if the cursor is over/anywhere clickable — the cursor stays where the last touch was.
 - Verify remap: in mapping page tap `改键` on X → choose 鼠标右键 → `run-as cat files/profiles/controls-100.icp` shows `MOUSE_RIGHT_BUTTON` for X → change back.
 - Verify add/delete: add 中键 → JSON gets a 8th element with `"text":"中键"`, `x:0.3,y:0.94` → 删除 shrinks back to 7 elements (D_PAD + 6 buttons).
-- Verify layout editor: `调整布局` → focus becomes `com.winlator/.ControlsEditorActivity`; back returns to keys page; `完成` returns to `XServerDisplayActivity` and the overlay still responds.
+- Verify layout editor: `调整布局` → focus becomes `com.winlator/.ControlsEditorActivity`; the green `✓ 完成` pill is visible top-left → tap it → back to keys page (focus `ShanwenKeysActivity`); the fixed footer `完成` stays visible even after scrolling → tap it → focus `XServerDisplayActivity`, the overlay reflects the edited layout (e.g. user-added `STICK` joystick at bottom-left) and still responds.
+- Verify user edits survive updates: `adb install -r` keeps `files/profiles/controls-100.icp` as long as `shanwen_touch_profile_version` already equals `TOUCH_PROFILE_VERSION` (observed: STICK + 6 BUTTONs preserved after updating the APK).
 - Fresh-install test: `pm clear com.winlator` then relaunch to verify the first-run path also produces the v4 profile and prefs.
