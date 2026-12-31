@@ -222,6 +222,30 @@ In `onCreate`, right after `container.addView(inputControlsView, 0);`:
 
 If a device is already stuck in the old editor: `adb shell input keyevent 4` (KEYCODE_BACK).
 
+## 7c. Touch = left click (fix upstream bug when an overlay button is bound to `MOUSE_LEFT_BUTTON`)
+
+Symptom: tapping the empty screen only moves the cursor (hover); the click only happens when pressing the overlay mouse-left button (e.g. `X`).
+Cause: `InputControlsView.onTouchEvent` ACTION_DOWN disables the touchpad's own left click whenever it sees an element with `getBindingAt(0) == MOUSE_LEFT_BUTTON && getLastBindingIndex() == 0`. `getLastBindingIndex()` returns the highest non-NONE binding index, which is `0` for every single-binding button — so the check fires on **every** finger down, pressed or not.
+
+`app/src/main/java/com/winlator/inputcontrols/ControlElement.java` — add:
+
+```java
+    public boolean isPressed() {
+        return propertyFlags.isSet(FLAG_PRESSED);
+    }
+```
+
+`app/src/main/java/com/winlator/widget/InputControlsView.java` — in `onTouchEvent` ACTION_DOWN / ACTION_POINTER_DOWN loop:
+
+```java
+                        // only suppress touchpad left click while that mouse-left button is actually held
+                        if (element.getBindingAt(0) == Binding.MOUSE_LEFT_BUTTON && element.getLastBindingIndex() == 0 && element.isPressed()) {
+                            touchpadView.setPointerButtonLeftEnabled(false);
+                        }
+```
+
+After the fix: single tap on any empty area = cursor moves to the point + left click (with `move_cursor_to_touchpoint=true`); holding the overlay mouse-left button still suppresses the tap click so it can be used for drag.
+
 ## 8. New classes to copy in
 
 - `app/src/main/java/com/winlator/ShanwenSetup.java` ← `templates/ShanwenSetup.java`

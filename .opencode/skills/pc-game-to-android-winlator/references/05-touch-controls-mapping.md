@@ -21,6 +21,27 @@ Implementation facts (`TouchpadView.java`):
 - External mouse events are handled separately (`onExternalMouseEvent`).
 - Set `move_cursor_to_touchpoint=true` from `ShanwenSetup.ensureMobileControls()` (every launch) and in the mapping page's save.
 
+### 1.1 Upstream bug: tap only hovers when the overlay has a mouse-left button
+
+`InputControlsView.onTouchEvent` (ACTION_DOWN / ACTION_POINTER_DOWN) does:
+
+```java
+touchpadView.setPointerButtonLeftEnabled(true);
+for (ControlElement element : profile.getElements()) {
+    if (element.handleTouchDown(pointerId, x, y)) handled = true;
+    if (element.getBindingAt(0) == Binding.MOUSE_LEFT_BUTTON && element.getLastBindingIndex() == 0) {
+        touchpadView.setPointerButtonLeftEnabled(false);
+    }
+}
+```
+
+`ControlElement.getLastBindingIndex()` returns the highest index whose binding is not `NONE`. For a normal button whose only binding is `MOUSE_LEFT_BUTTON` (X/Y/A/B in our layout, "左" in earlier layouts) that is always `0`, so the condition is true on **every** touch down — even on empty screen — and the touchpad's own left click is disabled. Net effect: a plain tap only moves the cursor (absolute mode) and never clicks; clicking works only via the overlay button (which injects `BUTTON_LEFT` itself). This was reported by the user ("点击后还需要按下X") and is independent of `move_cursor_to_touchpoint`.
+
+Fix (see `templates/patch_snippets.md` §7c): add `ControlElement.isPressed()` (`propertyFlags.isSet(FLAG_PRESSED)`) and extend the condition with `&& element.isPressed()`. Then:
+- empty-area tap → cursor moves + left-click (verified: one plain tap advanced the warning page to main menu, next plain tap on "新游戏" started the game);
+- holding the overlay mouse-left button still disables the touchpad click while held, so the second finger only moves the cursor (drag);
+- overlay mouse-left buttons themselves are unaffected.
+
 ## 2. InputControls profile (`files/profiles/controls-<id>.icp`)
 
 `InputControlsManager.getProfilesDir(context) = files/profiles`; `ControlsProfile.getProfileFile(context,id) = controls-<id>.icp`. JSON schema:
