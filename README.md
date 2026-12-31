@@ -15,27 +15,24 @@ Built for personal sideloading on your own Snapdragon/Adreno phone (verified on 
 
 ## Quick start
 
-This repository **is** the skill folder: clone it and use `pc-game-to-android-winlator/SKILL.md` as the entry point. Install it into whatever location your AI tool scans for skills:
+The repository root **is** the skill folder: its entry point is [`SKILL.md`](SKILL.md), with `references/`, `templates/` and `scripts/` alongside it. Clone or copy the repository into wherever your AI tool looks for skills — the tool's own documentation tells you that location; nothing here is tied to one platform.
 
-- **OpenCode** — copy/symlink the `pc-game-to-android-winlator` folder into your project's skills directory (project or global), or add that folder to the `skills` array in `opencode.json`.
-- **Claude Code** — copy/symlink it to `.claude/skills/pc-game-to-android-winlator/`.
-- **AGENTS.md-aware agents** (Codex, etc.) — point the agent at `pc-game-to-android-winlator/AGENTS.md`.
-- **Other agents / IDEs** (Cursor, Windsurf, Copilot, Gemini CLI, self-hosted agents, …) — reference `pc-game-to-android-winlator/SKILL.md` from the tool's rules file (`.cursorrules`, `.windsurfrules`, `GEMINI.md`, …) or paste it as context.
-- **Chat AI without file access** — paste `SKILL.md`; copy the referenced template/script files manually when needed.
+- **Agent Skills–aware tools** (OpenCode, Claude Code, …) discover a skill folder through its `SKILL.md` and load `references/` on demand.
+- **AGENTS.md-aware agents** (Codex, …) read [`AGENTS.md`](AGENTS.md), which points to `SKILL.md`.
+- **Other agents / IDEs / chat AI** — put `SKILL.md` into the agent's context (or rules file); it is plain Markdown, and the helper files can be copied as needed.
 
-Trigger it by describing the task, e.g. *"port this PC game to a single Android APK"* / *"把这个 PC 游戏移植成单 APK 安卓版"*. The agent picks the route from `SKILL.md` and loads details from `references/` on demand.
+Trigger it by describing the task, e.g. *"port this PC game to a single Android APK"* / *"把这个 PC 游戏移植成单 APK 安卓版"*. The agent picks the route from `SKILL.md` and loads the per-topic references only when needed.
 
 ## Platform compatibility
 
-| Platform | How to load the skill |
+| Agent / tool | How it loads the skill |
 |---|---|
-| OpenCode | put the `pc-game-to-android-winlator` folder in a project/global skills directory OpenCode scans, or add its path to `"skills"` in `opencode.json` |
-| Claude Code | project `.claude/skills/pc-game-to-android-winlator/` |
-| Codex / AGENTS.md-aware agents | read `AGENTS.md` in this folder, which points to `SKILL.md` |
-| Cursor / Windsurf / Copilot / Gemini CLI etc. | reference `SKILL.md` from the tool's rules file or attach it as context |
+| Agent Skills–aware tools (OpenCode, Claude Code, …) | place this repository where the tool discovers skills; it picks up `SKILL.md` and loads `references/` on demand |
+| AGENTS.md-aware agents (Codex, …) | read `AGENTS.md`, which points to `SKILL.md` |
+| Cursor / Windsurf / Copilot / Gemini CLI / self-hosted agents | add `SKILL.md` to the agent's rules or context |
 | Any chat AI without file access | paste `SKILL.md`; copy the referenced template/script files manually |
 
-The content is tool-agnostic: Markdown instructions + code templates + Python/Gradle helpers; only the discovery path differs per platform.
+The content is tool-agnostic: Markdown instructions + code templates + Python/Gradle helpers; only how the agent discovers `SKILL.md` differs.
 
 ## Skill interface
 
@@ -64,7 +61,7 @@ The content is tool-agnostic: Markdown instructions + code templates + Python/Gr
 ## Repository layout
 
 ```
-pc-game-to-android-winlator/          # the skill folder (this repo's single top-level folder)
+pc-game-android-porting-skills/   # repository root = skill folder
 ├── AGENTS.md                 # pointer for AGENTS.md-aware agents
 ├── LICENSE                   # MIT
 ├── README.md                 # this file
