@@ -1,0 +1,31 @@
+// Fast Chinese Maven mirrors for this offline build
+def aliyunGoogle = 'https://maven.aliyun.com/repository/google'
+def aliyunPublic = 'https://maven.aliyun.com/repository/public'
+def tencent = 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/'
+
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url aliyunGoogle }
+        maven { url aliyunPublic }
+        maven { url tencent }
+        google()
+        mavenCentral()
+    }
+}
+
+allprojects {
+    buildscript.repositories {
+        maven { url aliyunGoogle }
+        maven { url aliyunPublic }
+        maven { url tencent }
+        maven { url 'https://dl.google.com/dl/android/maven2' }
+        mavenCentral()
+    }
+    repositories {
+        maven { url aliyunGoogle }
+        maven { url aliyunPublic }
+        maven { url tencent }
+        maven { url 'https://dl.google.com/dl/android/maven2' }
+        mavenCentral()
+    }
+}

@@ -1,0 +1,91 @@
+---
+name: pc-game-to-android-winlator
+description: Port a Windows PC game (Unity IL2CPP / DirectX, mouse+keyboard preferred) into a single self-contained Android APK running on a customized Winlator 11.x (Wine + Box64 + Turnip + DXVK) container, with first-launch auto-provisioning, touch-as-mouse controls, an in-app key-mapping page, and adb-based on-device debugging. Use when asked to package/port a PC game for sideloading on a Snapdragon/Adreno phone, or when debugging a Winlator wrapper APK that hangs on "Starting up...", flickers black, is not detected by adb, or needs touch/key-mapping controls.
+---
+
+# PC game → Android single APK (Winlator wrapper)
+
+## What this produces
+
+A single self-contained, self-signed APK (personal sideload, no store):
+
+- Winlator 11.3 app code + native libs + `rootfs.tzst` (Wine environment) + **the game itself** compressed into `assets/game.zip` and stored **uncompressed** in the APK.
+- On first launch: a progress dialog extracts Wine rootfs, creates a tuned container, extracts the game into `drive_c/<GAME>`, writes a `.desktop` shortcut and a touch-control profile, then jumps straight into `XServerDisplayActivity`. Later launches go straight to the game.
+- Touch = mouse (tap = move cursor + left click), plus a semi-transparent gamepad-style overlay (D-Pad left, ABXY right, Start/Option centre) and an in-app Chinese key-mapping page.
+
+## Hard rules (learned the painful way)
+
+1. **Never change `applicationId` from `com.winlator`.** Binaries in `assets/rootfs.tzst` / `box64-*.tzst` have the ELF interpreter hard-coded to `/data/data/com.winlator/files/rootfs/lib/ld-linux-aarch64.so.1`. Another package id ⇒ `box64` exec fails with ENOENT ⇒ `ProcessHelper.exec()` swallows it and the UI hangs forever at "Starting up..." (see `references/02-winlator-build.md`). Keep `com.winlator.FileProvider` authority and `/data/data/com.winlator/storage` too. Brand via app label/icon only.
+2. **`assets/game.zip` must be STORED (no compression) and 4-byte aligned in the APK** (`androidResources { noCompress += ['game.zip','zip'] }`, then `zipalign -p -f 4` followed by `apksigner`). App reads it with `getAssets().openFd("game.zip")` → `createInputStream()` → `ZipInputStream`.
+3. **APK < 4 GB** (ZIP32). Measure compressed game size before committing to one APK; if too big, split or refuse. Phone needs ≈ APK size + extracted game size + runtime, recommend ≥ 10 GB free.
+4. **Patch `ProcessHelper.exec()`'s empty `catch (Exception e) {}`** to log (`Log.e("WinlatorExec", ...)`). Otherwise any exec failure is invisible.
+5. **Verify on the real phone via adb**; record `screencap` evidence at every gate. Do not claim "working" without seeing the game's own window in a screenshot.
+6. Keep the modified Winlator source tree in the workspace (GPLv3); never commit game binaries or APKs to the skills repo.
+
+## Architecture at a glance
+
+```
+APK (com.winlator, label "GameName", signed v1+v2+v3)
+├── classes.dex / lib/arm64-v8a/*.so   ← Winlator 11.3 + our 2-3 classes
+├── assets/rootfs.tzst (62 MB)          ← Wine rootfs (extracted on first launch)
+├── assets/box64/, graphics_driver/, dxwrapper/, container_pattern.tzst, ... (stock)
+├── assets/game.zip (STORED, aligned)   ← user's game, ZIP_DEFLATED level 6
+└── res/drawable/game_icon.png          ← game exe icon (upscaled)
+
+Runtime data: /data/data/com.winlator/files/
+├── rootfs/                              ← extracted rootfs + .wine (container xuser-1)
+│   └── home/xuser-1/.wine/drive_c/<GAME>/...
+├── profiles/controls-100.icp            ← touch overlay profile ("GameName按键")
+└── shared_prefs/com.winlator_preferences.xml  ← our prefs (ready, ids, touch settings)
+
+Flow: MainActivity.onCreate → ShanwenSetup.handleIntent()
+  first run : permission → progress dialog → rootfs → container → unzip game → shortcut+profile → XServerDisplayActivity
+  next runs : ensureMobileControls() → XServerDisplayActivity(container_id, shortcut_path)
+```
+
+## Workflow
+
+Run the phases in order; each has a gate before moving on.
+
+| Phase | Do | Read / use | Gate |
+|---|---|---|---|
+| 0 Recon | Identify engine/DirectX level/size, measure zip ratio, check single-APK feasibility | `references/01-game-recon-and-payload.md` | compressed size + APK estimate < 4 GB |
+| 1 Payload | Build `payload/game.zip` (ZIP_DEFLATED 6, `allowZip64=False`, entries relative to game root, exe at root) | `templates/make_payload.py` | local headers flag/method verified; `game.exe` present |
+| 2 Toolchain | JDK17, Gradle 8.14.5, Android SDK 35 + build-tools 35.0.0, NDK 24.0.8215888, CMake 3.22.1, Maven mirrors | `templates/init.gradle`, `templates/gradle.properties`, `references/02-winlator-build.md` | `gradle.bat --version` OK; warm-up dependency resolve succeeds |
+| 3 Customize Winlator | `noCompress`, signingConfig, UTF-8 javac, `buildToolsVersion`, ProcessHelper log, MainActivity hooks, floating buttons, ShanwenSetup + ShanwenKeysActivity, manifest | `references/02`, `references/03`, `references/05`, `templates/patch_snippets.md`, `templates/ShanwenSetup.java`, `templates/ShanwenKeysActivity.java` | `:app:assembleDebug` BUILD SUCCESSFUL |
+| 4 Sign & verify | `zipalign -p -f 4` → `apksigner sign` → `verify`, `zipalign -c -p 4`, `aapt2 dump badging`, check `game.zip` offset % 4 == 0 | `scripts/check_apk.py` | all exit 0, label/icon/package right |
+| 5 Install & first run | `adb install -r`; launch; watch focus/procs/files/logcat | `references/03`, `references/06` | game window in screenshot |
+| 6 Runtime tuning | Unity/Box64 flags, Turnip/DXVK, flicker fix | `references/04`, `references/case-study-shanwen.md` | no black flicker over 6-8 screenshot samples |
+| 7 Touch & mapping | absolute touch, overlay profile, floating ☰/⌨/键 buttons, mapping page | `references/05` | profile JSON on device, hot reload verified |
+| 8 Device debugging | USB driver/PID modes, wireless fallback, run-as, bugreport traces | `references/06` | `adb devices -l` shows `device` |
+
+## Symptom → cause → fix quick table
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `Starting up...` forever, no wine/box64 process | package id ≠ `com.winlator` (box64 interpreter path hard-coded) or another swallowed exception in `ProcessHelper.exec` | keep `com.winlator`; add `Log.e` to catch; inspect via `run-as`/bugreport trace |
+| Screen alternates game ↔ full black on Adreno 740, Turnip 26.2.0 | Turnip UBWC flag-hint issue | add `FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1` to container `envVars` |
+| `adb devices` empty while Device Manager shows Xperia/WinUSB with code 0 | phone in "Charge only + debugging" (PID `320D`) bound to generic winusb.inf, no Android ADB GUID | switch phone to File transfer/MTP (PID `520D`, MI_01 ADB interface with GUID `{f72fe0d4-…}`), tap "Allow USB debugging" |
+| `adb devices` shows `(no serial number) offline`, 1.6 GB `adb install` hangs mid-stream | flaky USB hub/cable | replug directly to rear port, keep unlocked, allow debugging; fallback wireless `adb pair`+`connect` |
+| Touch tap clicks somewhere else | `move_cursor_to_touchpoint` default false (tap = click at old cursor) | set pref `move_cursor_to_touchpoint=true` (our setup does) |
+| Overlay layout changes not applied | profile version gate (`shanwen_touch_profile_version`) | bump `TOUCH_PROFILE_VERSION`; shortcut `controlsProfile=100` |
+| Mapping page edits not visible after return | InputControlsManager caches profiles | `loadProfiles(true)` + `showInputControls(profile)` in `onActivityResult` |
+| `adb exec-out screencap > x.png` yields corrupt image (PowerShell) | PowerShell text redirection | `adb shell screencap -p /sdcard/x.png` + `adb pull` |
+| GitHub/clone/downloads crawl | direct GitHub throttled | proxy (`curl -x`), mirrors for Gradle/Maven/Google, or ask user to download the tarball |
+
+## References
+
+- `references/01-game-recon-and-payload.md` — recon checklist, engine fingerprints, compression math, ZIP streaming constraints.
+- `references/02-winlator-build.md` — toolchain & mirrors, exact build.gradle/manifest patches, signing/alignment, package-id trap.
+- `references/03-auto-provisioning.md` — `ShanwenSetup` lifecycle (hooks, rootfs, container JSON, unzip, shortcut, migration on update).
+- `references/04-graphics-runtime-tuning.md` — Unity under Box64, Turnip/DXVK/Gladio, flicker diagnosis via brightness sampling.
+- `references/05-touch-controls-mapping.md` — InputControls profile schema/geometry, touchpad semantics, floating buttons, `ShanwenKeysActivity`, hot reload.
+- `references/06-adb-debugging-windows.md` — Windows/Sony ADB troubleshooting, on-device introspection (run-as, logcat, bugreport traces), input injection.
+- `references/case-study-shanwen.md` — real numbers, timeline, commits of every fix.
+- `templates/` — drop-in files; `scripts/` — monitored downloader + APK checker.
+
+## Maintaining this skill
+
+- Bump `TOUCH_PROFILE_VERSION` in `templates/ShanwenSetup.java` whenever default overlay layout changes; document the new layout in `references/05`.
+- Add new device-specific quirks to the symptom table and to `references/04`/`06`; add per-game numbers to a case-study file.
+- Keep `SKILL.md` short; push detail into references.
