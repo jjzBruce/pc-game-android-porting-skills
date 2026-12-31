@@ -1,9 +1,19 @@
 ---
 name: pc-game-to-android-winlator
-description: Port a Windows PC game (Unity IL2CPP / DirectX, mouse+keyboard preferred) into a single self-contained Android APK running on a customized Winlator 11.x (Wine + Box64 + Turnip + DXVK) container, with first-launch auto-provisioning, touch-as-mouse controls, an in-app key-mapping page, and adb-based on-device debugging. Use when asked to package/port a PC game for sideloading on a Snapdragon/Adreno phone, or when debugging a Winlator wrapper APK that hangs on "Starting up...", flickers black, is not detected by adb, or needs touch/key-mapping controls.
+description: Port a Windows PC game into a single self-contained Android APK for sideloading on a Snapdragon/Adreno phone. Two routes — (1) Unity IL2CPP / DirectX games on a customized Winlator 11.x container (Wine + Box64 + Turnip + DXVK) with first-launch auto-provisioning, touch-as-mouse controls, in-app key-mapping page and adb debugging; (2) NW.js / RPG Maker MV HTML5 games (www/, rpg_core.js, *.rpgmvp) wrapped in a native Android WebView APK (no Wine, native speed). Use when asked to package/port a PC game to Android, or when debugging a wrapper APK that hangs on "Starting up...", flickers black, is stuck on a loading screen, is not detected by adb, or needs touch/gamepad key mapping.
 ---
 
-# PC game → Android single APK (Winlator wrapper)
+# PC game → Android single APK (Winlator container or WebView wrapper)
+
+## Pick the route first
+
+| Game looks like | Route | Read |
+|---|---|---|
+| `GameAssembly.dll` + `*_Data/il2cpp_data`, `UnityPlayer.dll`, `D3D12Core.dll` (Unity IL2CPP / DirectX x64) | **Winlator container**: Wine + Box64 + Turnip + DXVK in one APK | this file + `references/01`–`06` |
+| `Game.exe` + `nw.dll` + `node.dll` + `package.json` (`"main": "www/index.html"`) + `www/js/rpg_core.js` + `*.rpgmvp`/`*.rpgmvo` (NW.js / RPG Maker MV/MZ) | **Native WebView wrapper** (HTML5 runs directly in Android System WebView; no Wine) | `references/07-rpgmaker-mv-webview.md` + `templates/make_rpg_payload.py`, `templates/rpgmv-MainActivity.java`, `templates/rpgmv-app-build.gradle` |
+| Godot `.pck`, Ren'Py, Electron, raw DirectX engine | Evaluate case by case; Winlator route usually | `references/01`, `02` |
+
+Both routes share: single self-contained signed APK, `assets/game.zip` STORED + 4-byte aligned + first-launch extraction with progress, semi-transparent on-screen gamepad (D-pad left, ABXY right, Start/Option centre) + in-app Chinese key-mapping page (slots unbound until configured), floating ☰ menu / 键 mapping buttons, `adb install -r` verification loop.
 
 ## What this produces
 
@@ -73,6 +83,12 @@ Run the phases in order; each has a gate before moving on.
 | Overlay layout changes not applied | profile version gate (`shanwen_touch_profile_version`) | bump `TOUCH_PROFILE_VERSION`; shortcut `controlsProfile=100` |
 | Mapping page edits not visible after return | InputControlsManager caches profiles | `loadProfiles(true)` + `showInputControls(profile)` in `onActivityResult` |
 | `adb exec-out screencap > x.png` yields corrupt image (PowerShell) | PowerShell text redirection | `adb shell screencap -p /sdcard/x.png` + `adb pull` |
+| RPG Maker MV WebView stuck on loading picture ("加载中…") | font CSS asks `SIMKAI.ttf`, file is `SIMKAI.TTF`; Android is case-sensitive → 404 → GameFont never loads | resolve static paths case-insensitively in the WebView HTTP handler (ref 07 §3) |
+| RPG Maker MV in WebView exits/black immediately | `js/main.js` calls `require('./greenworks')` and `SceneManager.terminate()` on failure | rewrite `main.js` to `SceneManager.run(Scene_Boot)` (ref 07 §2) |
+| Tapping the screen does nothing in RPG Maker MV | author plugin `KJ_Ignore.js` replaces `TouchInput.initialize` and comments out `_setupEventHandlers()` (PC keyboard-only) | payload patch re-enables `this._setupEventHandlers();` (ref 07 §2/§5) |
+| Overlay key taps ignored by RPG Maker | MV polls input per frame; synthetic keydown+keyup within one frame (8 ms) never seen | enforce ≥ 80 ms hold before sending keyup (ref 07 §3) |
+| Bound overlay key does nothing in an RPG Maker title | custom `MK_KeyConfig`/`MK_Sanfu_KeyConfig` replace `Input.keyMapper` (e.g. Enter 13 unmapped in 烟火; Z 90 unmapped in 三伏 WASD mapper) | dump live `Input.keyMapper`, bind Z/F/Space/arrows/WASD accordingly (ref 07 §4) |
+| `adb shell input tap` doesn't register on WebView page | tap down/up ~2 ms apart, missed by per-frame `TouchInput.isTriggered()` | test with `adb shell input swipe x y x y 120` (120 ms press) |
 | GitHub/clone/downloads crawl | direct GitHub throttled | proxy (`curl -x`), mirrors for Gradle/Maven/Google, or ask user to download the tarball |
 
 ## References
@@ -83,8 +99,9 @@ Run the phases in order; each has a gate before moving on.
 - `references/04-graphics-runtime-tuning.md` — Unity under Box64, Turnip/DXVK/Gladio, flicker diagnosis via brightness sampling.
 - `references/05-touch-controls-mapping.md` — InputControls profile schema/geometry, touchpad semantics, floating buttons, `ShanwenKeysActivity`, hot reload.
 - `references/06-adb-debugging-windows.md` — Windows/Sony ADB troubleshooting, on-device introspection (run-as, logcat, bugreport traces), input injection.
-- `references/case-study-shanwen.md` — real numbers, timeline, commits of every fix.
-- `templates/` — drop-in files; `scripts/` — monitored downloader + APK checker.
+- `references/07-rpgmaker-mv-webview.md` — second route: NW.js / RPG Maker MV → native WebView wrapper APK (recon, payload patches, WebView server, overlay keys, per-game keyMapper, splash flow, verification).
+- `references/case-study-shanwen.md` — real numbers, timeline, commits of every fix (now incl. 烟火 / 三伏).
+- `templates/` — drop-in files (Winlator: `ShanwenSetup.java`, `ShanwenKeysActivity.java`, `patch_snippets.md`, `make_payload.py`, `init.gradle`, `gradle.properties`; WebView: `make_rpg_payload.py`, `rpgmv-MainActivity.java`, `rpgmv-app-build.gradle`, `rpgmv-wrapper-gradle.properties`); `scripts/` — monitored downloader + APK checker.
 
 ## Maintaining this skill
 
