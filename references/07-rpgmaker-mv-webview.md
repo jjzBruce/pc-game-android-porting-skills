@@ -51,6 +51,15 @@ Apply inside the payload builder (`templates/make_rpg_payload.py`), never to the
    ```
    `KeyboardEvent` init ignores `keyCode` in Chromium; define the property on the instance.
 6. **Case-insensitive filesystem**: `fonts/gamefont.css` asks for `SIMKAI.ttf` while the file is `SIMKAI.TTF`; 404 on Android → `GameFont` never loads → **stuck on the loading picture ("加载中…")**. The wrapper's HTTP layer must resolve path segments case-insensitively (see §3).
+7. **No sound at all (silent, no console error)** — the mobile UA trap. `WebAudio.canPlayOgg()` is true, but `AudioManager.audioFileExt()` is
+   ```js
+   if (WebAudio.canPlayOgg() && !Utils.isMobileDevice()) return '.ogg'; else return '.m4a';
+   ```
+   Keeping the Android WebView UA (needed for stretch) makes `Utils.isMobileDevice()` true → the engine requests `audio/…/xxx.m4a` → `Decrypter.extToEncryptExt` turns that into `.rpgmvm`. Windows builds (both 烟火 and 三伏) ship **only `.rpgmvo`** (OGG encrypted; 344 / 752 files, zero `.rpgmvm`), so every BGM/ME/SE request 404s. The modified engine's `WebAudio._load` ignores `xhr.status >= 400` in `onload` and `AudioManager.checkErrors()` is never called → **no error in console, game runs, just silence**. Fix in the payload (`templates/make_rpg_payload.py` → `AUDIO_FIX`): after `js/main.js` and before `</body>`, override
+   ```js
+   AudioManager.audioFileExt = function() { return '.ogg'; };
+   ```
+   Then `audio/bgm/x.ogg` → decrypter → `x.rpgmvo` → XHR `arraybuffer` → `decryptArrayBuffer` → `decodeAudioData` (WebView decodes Ogg Vorbis natively). Also nudge `WebAudio._context.resume()` when suspended (`window.__mvResumeAudio()` called in `onPageFinished`, after 1.5 s, and on every `__mvKey`), and call `setVolumeControlStream(STREAM_MUSIC)` so hardware volume keys control media. Verify on device: no `404 audio/` in logcat and `adb shell dumpsys audio` / `dumpsys media.audio_flinger` shows an active AudioTrack for the app UID. Video ext has the same mobile-UA logic (`videoFileExt()` picks `.mp4` when mobile) — check `www/movies/` if a game has cutscenes.
 
 ## 3. Wrapper app (pure Java, no AndroidX, APK shell a few hundred KB)
 

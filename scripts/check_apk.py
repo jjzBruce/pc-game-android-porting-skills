@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a Winlator-wrapper game APK before installing it.
+"""Validate a game-wrapper APK (Winlator or WebView route) before installing it.
 
 Usage:
     python check_apk.py <apk> [--build-tools <dir>] [--asset assets/game.zip]
@@ -108,11 +108,15 @@ def main():
     else:
         print("[WARN] zipalign not found")
     if aapt2:
+        # Only the Winlator route is tied to the com.winlator package id (box64 interpreter path);
+        # WebView-wrapper APKs use their own applicationId.
+        with zipfile.ZipFile(apk) as z:
+            is_winlator = any("winlator" in n.lower() for n in z.namelist() if n.startswith("lib/"))
         p = subprocess.run([aapt2, "dump", "badging", apk], capture_output=True, text=True, errors="replace")
         for line in (p.stdout or "").splitlines():
             if line.startswith(("package:", "application-label:", "application:", "launchable-activity:")):
                 print("   " + line)
-                if line.startswith("package:") and "name='com.winlator'" not in line:
+                if is_winlator and line.startswith("package:") and "name='com.winlator'" not in line:
                     print("[WARN] applicationId is not 'com.winlator' — box64's hard-coded interpreter path will fail!")
     else:
         print("[WARN] aapt2 not found")

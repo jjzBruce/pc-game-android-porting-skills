@@ -50,7 +50,7 @@ The content is tool-agnostic: Markdown instructions + code templates + Python/Gr
 | File | Usage |
 |---|---|
 | `templates/make_payload.py` | `python make_payload.py <game_dir> <out_zip> [--level 6] [--force]` — Winlator/Unity payload `game.zip` (ZIP_DEFLATED, Zip64 off) + uncompressed byte total |
-| `templates/make_rpg_payload.py` | `python make_rpg_payload.py <yanhuo\|sanfu> <www_dir> <out_zip>` — RPG Maker MV payload: excludes `save/`, patches viewport meta, injects `window.__mvKey` + `nw` stub, fixes `main.js` (Firework), re-enables touch (`KJ_Ignore.js`) |
+| `templates/make_rpg_payload.py` | `python make_rpg_payload.py <yanhuo\|sanfu> <www_dir> <out_zip>` — RPG Maker MV payload: excludes `save/`, patches viewport meta, injects `window.__mvKey` + `__mvResumeAudio` + `nw` stub, fixes `main.js` (Firework), re-enables touch (`KJ_Ignore.js`), forces `.ogg` audio (mobile UA otherwise asks for missing `.m4a`/`.rpgmvm`) |
 | `scripts/curl_dl.py` | `python curl_dl.py <url> <out_path> [stall_seconds=180]` — Windows proxy aware, resumable downloader with stall detection |
 | `scripts/check_apk.py` | `python check_apk.py <apk> [--build-tools DIR] [--asset assets/game.zip]` — size/SHA-256, apksigner verify, zipalign check, aapt2 badging, payload STORED + 4-byte alignment → `PASS`/`FAIL` |
 | `templates/ShanwenSetup.java` | Winlator route: first-launch provisioning (rootfs, tuned container, unzip game, shortcut + touch profile, versioned migrations) |

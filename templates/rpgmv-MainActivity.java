@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
     private static final String GAME_HOST = "game.local";
     private static final String START_URL = "https://" + GAME_HOST + "/index.html";
     private static final String PREFS = "rpgmv";
-    private static final String MARKER = ".ready_v2";
+    private static final String MARKER = ".ready_v3";
 
     // overlay key slots (also the order shown in the mapping panel)
     private static final String[] SLOTS = {"up", "down", "left", "right", "A", "B", "X", "Y", "Start", "Option"};
@@ -130,6 +130,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         hideSystemUi();
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         root = new FrameLayout(this);
@@ -339,6 +340,11 @@ public class MainActivity extends Activity {
                 pageLoaded = true;
                 Log.i(TAG, "onPageFinished " + url);
                 view.requestFocus();
+                // WebAudio may start suspended on some WebView builds; nudge it now and after startup settles.
+                view.evaluateJavascript("window.__mvResumeAudio && window.__mvResumeAudio()", null);
+                view.postDelayed(() -> {
+                    if (webView == view) view.evaluateJavascript("window.__mvResumeAudio && window.__mvResumeAudio()", null);
+                }, 1500);
             }
 
             @Override

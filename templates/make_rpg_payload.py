@@ -5,8 +5,10 @@ Usage: python make_rpg_payload.py <yanhuo|sanfu> <www_dir> <out_zip>
 
 - excludes www/save/* (repack leftovers)
 - patches index.html: viewport meta (width=device-width), injects JS helper
-  window.__mvKey(type, code) that dispatches keydown/keyup with keyCode, and a
-  minimal window.nw stub (SANFU's MKP_LogWriter touches nw.* / NW.js absent)
+  window.__mvKey(type, code) that dispatches keydown/keyup with keyCode, a
+  minimal window.nw stub (SANFU's MKP_LogWriter touches nw.* / NW.js absent),
+  and an audio fix forcing AudioManager.audioFileExt() to '.ogg' (the mobile UA
+  makes MV ask for .m4a/.rpgmvm, which these builds do not ship)
 - Firework: rewrites js/main.js so it no longer needs greenworks at startup
 - entries are relative to www/ (index.html at zip root), ZIP_DEFLATED, no Zip64
 """
@@ -19,8 +21,17 @@ import zipfile
 
 HELPER = r"""<script>
 (function(){
+  window.__mvResumeAudio = function() {
+    try {
+      if (window.WebAudio && WebAudio._context && WebAudio._context.state === 'suspended'
+          && typeof WebAudio._context.resume === 'function') {
+        WebAudio._context.resume();
+      }
+    } catch (err) {}
+  };
   if (typeof window.__mvKey !== 'function') {
     window.__mvKey = function(type, code) {
+      window.__mvResumeAudio();
       var e = new KeyboardEvent(type, {bubbles:true, cancelable:true});
       try { Object.defineProperty(e, 'keyCode', {get: function(){ return code; }}); } catch(err) {}
       try { Object.defineProperty(e, 'which', {get: function(){ return code; }}); } catch(err) {}
@@ -33,6 +44,25 @@ HELPER = r"""<script>
       Shell: { showItemInFolder: function(){}, openItem: function(){} },
       Window: { get: function(){ return { focus: function(){}, on: function(){}, show: function(){}, hide: function(){} }; } } };
   }
+})();
+</script>
+"""
+
+# The Android WebView keeps a mobile UA ("Android"), so MV's Utils.isMobileDevice() is true and
+# AudioManager.audioFileExt() picks ".m4a" (encrypted: .rpgmvm). These Windows builds only ship
+# ".ogg" audio (encrypted: .rpgmvo), so every BGM/ME/SE request 404s and WebAudio._load silently
+# ignores status >= 400 (no console error, just silence). Force ".ogg" after the engine scripts load.
+AUDIO_FIX = r"""<script>
+(function(){
+  function fixAudioExt() {
+    try {
+      if (window.AudioManager) {
+        AudioManager.audioFileExt = function() { return '.ogg'; };
+      }
+    } catch (err) {}
+  }
+  fixAudioExt();
+  window.addEventListener('load', fixAudioExt);
 })();
 </script>
 """
@@ -56,6 +86,10 @@ def patch_index(html):
     if VIEWPORT not in html:
         html = html.replace("</head>", VIEWPORT + "\n</head>", 1)
     html = html.replace("</head>", HELPER + "</head>", 1)
+    if "</body>" in html:
+        html = html.replace("</body>", AUDIO_FIX + "</body>", 1)
+    else:
+        html += AUDIO_FIX
     return html
 
 

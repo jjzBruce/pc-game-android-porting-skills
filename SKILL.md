@@ -89,6 +89,7 @@ Run the phases in order; each has a gate before moving on.
 | Overlay key taps ignored by RPG Maker | MV polls input per frame; synthetic keydown+keyup within one frame (8 ms) never seen | enforce ≥ 80 ms hold before sending keyup (ref 07 §3) |
 | Bound overlay key does nothing in an RPG Maker title | custom `MK_KeyConfig`/`MK_Sanfu_KeyConfig` replace `Input.keyMapper` (e.g. Enter 13 unmapped in 烟火; Z 90 unmapped in 三伏 WASD mapper) | dump live `Input.keyMapper`, bind Z/F/Space/arrows/WASD accordingly (ref 07 §4) |
 | `adb shell input tap` doesn't register on WebView page | tap down/up ~2 ms apart, missed by per-frame `TouchInput.isTriggered()` | test with `adb shell input swipe x y x y 120` (120 ms press) |
+| RPG Maker MV WebView runs but has **no sound** (no console error) | mobile UA → `Utils.isMobileDevice()` true → `AudioManager.audioFileExt()` asks `.m4a` (`.rpgmvm`), but Windows builds only ship `.ogg` (`.rpgmvo`) → 404 silently ignored by `WebAudio._load` | payload patch `AudioManager.audioFileExt = () => '.ogg'` before `</body>`; resume `WebAudio._context` if suspended (ref 07 §2.7) |
 | GitHub/clone/downloads crawl | direct GitHub throttled | proxy (`curl -x`), mirrors for Gradle/Maven/Google, or ask user to download the tarball |
 
 ## References
